@@ -106,6 +106,10 @@ Estructura:
   - `flow.js`: asistente por pasos.
   - `scenes.js`: animaciones.
 
+## Apoya el proyecto
+
+Duplex Assistant es gratis. Si te sirve y quieres ayudarnos a mantenerlo, puedes hacer un aporte voluntario en [safe-tech.cl/donaciones](https://safe-tech.cl/donaciones/?desde=duplex-assistant). También está en el pie de la ventana: **Donar**.
+
 ## Licencia
 
 MIT © [SafeTech](https://safe-tech.cl). Incluye SumatraPDF (GPLv3, solo en Windows), pdf.js, pdf-lib, Inter y Lucide; los detalles están en [LICENSE](LICENSE).

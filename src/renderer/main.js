@@ -72,6 +72,7 @@ function shell() {
   const foot = h('footer.footer',
     h('span.made', 'Desarrollado por', h('img', { src: logoSafeTech, alt: 'SafeTech' })),
     h('a', { href: '#', onclick: (e) => { e.preventDefault(); app.api.openExternal('https://safe-tech.cl/'); } }, 'safe-tech.cl'),
+    h('a', { href: '#', title: 'Duplex Assistant es gratis: un aporte voluntario nos ayuda a mantenerlo', onclick: (e) => { e.preventDefault(); app.api.openExternal('https://safe-tech.cl/donaciones/?desde=duplex-assistant'); } }, 'Donar'),
     h('div.spacer'),
     h('button.linkish', { onclick: () => openFeedback(app) }, 'Reportar un problema o sugerencia'),
     h('button.linkish', { onclick: () => app.updater.checkNow() }, 'Buscar actualizaciones'),
