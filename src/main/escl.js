@@ -15,6 +15,21 @@ const PAPER = {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const http = require('http');
+
+/** POST del trabajo de escaneo (http de Node: cabeceras y XML en un solo envío). */
+function postXml(url, body) {
+  return new Promise((resolve, reject) => {
+    const data = Buffer.from(body, 'utf8');
+    const req = http.request(url, { method: 'POST', headers: { 'Content-Type': 'text/xml', 'Content-Length': data.length, Connection: 'close' }, timeout: 15000 }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location || null }));
+    });
+    req.on('timeout', () => req.destroy(new Error('El escáner no respondió a tiempo.')));
+    req.on('error', reject);
+    req.end(data);
+  });
+}
 
 function baseUrl(host) {
   if (/^https?:\/\//i.test(host)) return host.replace(/\/+$/, '');
@@ -93,8 +108,7 @@ function settingsXml({ source = 'Feeder', color = 'RGB24', dpi = 300, paper = 'l
   <scan:XResolution>${dpi}</scan:XResolution>
   <scan:YResolution>${dpi}</scan:YResolution>
   <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
-  <scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt>
-</scan:ScanSettings>`;
+</scan:ScanSettings>`.replace(/>\s+</g, '><'); // la Brother DCP-T710W ignora el XML si hay espacios entre etiquetas
 }
 
 /**
@@ -105,17 +119,19 @@ async function scanPass(host, opts, onPage, signal = {}) {
   const base = baseUrl(host);
   let r;
   for (let attempt = 0; ; attempt++) {
-    r = await fetch(`${base}/eSCL/ScanJobs`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/xml' },
-      body: settingsXml(opts),
-    });
-    if (r.status !== 503 || attempt >= 10) break; // ocupado: reintenta unos segundos
+    r = await postXml(`${base}/eSCL/ScanJobs`, settingsXml(opts));
+    if (r.status !== 503 || attempt >= 40) break; // ocupado (la Brother tarda ~25 s en liberarse tras un trabajo)
     await sleep(1500);
   }
   if (r.status === 409) throw Object.assign(new Error('El alimentador no tiene papel, o el escáner está ocupado.'), { code: 'NO_PAPER' });
-  if (r.status !== 201) throw new Error(`El escáner no aceptó el trabajo (código ${r.status}).`);
-  let loc = r.headers.get('location');
+  if (r.status !== 201) {
+    // La Brother responde 500 (no 409) si se pide el alimentador vacío
+    if (opts.source === 'Feeder' && (await status(host).catch(() => null))?.paperLoaded === false) {
+      throw Object.assign(new Error('El alimentador no tiene papel.'), { code: 'NO_PAPER' });
+    }
+    throw new Error(`El escáner no aceptó el trabajo (código ${r.status}).`);
+  }
+  let loc = r.location;
   if (!loc) throw new Error('El escáner no indicó dónde recoger las páginas.');
   if (!/^https?:/i.test(loc)) loc = `${base}${loc.startsWith('/') ? '' : '/'}${loc}`;
   loc = loc.replace(/\/+$/, '');
@@ -136,7 +152,11 @@ async function scanPass(host, opts, onPage, signal = {}) {
       if (d.status === 404) break; // no quedan hojas
       if (d.status === 503 && busy++ < 60) { await sleep(1000); continue; } // aún digitalizando
       if (d.status === 409 && n === 0) throw Object.assign(new Error('El alimentador no tiene papel.'), { code: 'NO_PAPER' });
-      if (d.status === 409) break; // atasco o fin anticipado
+      const st = await status(host).catch(() => null);
+      if (st && /Jam/i.test(st.adf || '')) {
+        throw Object.assign(new Error(`Se atascó una hoja en el alimentador después de ${n} ${n === 1 ? 'página' : 'páginas'}.`), { code: 'JAM', pages: n });
+      }
+      if (d.status === 409) break; // fin anticipado
       throw new Error(`El escáner respondió ${d.status} al entregar la página ${n + 1}.`);
     }
   } finally {

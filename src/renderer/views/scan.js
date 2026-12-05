@@ -53,7 +53,13 @@ export async function runScan(root, app, { mode } = {}) {
   let statusTimer = null;
   const urls = [];
 
-  const steps = [
+  const glass = cfg.source === 'Platen'; // vidrio: hoja por hoja, sin dar vuelta el mazo
+  const steps = glass ? [
+    { id: 'setup', label: 'Elegir escáner y ajustes' },
+    { id: 'sheets', label: 'Escanear hoja por hoja' },
+    { id: 'review', label: 'Revisar las hojas' },
+    { id: 'end', label: 'Guardar el PDF' },
+  ] : [
     { id: 'setup', label: 'Elegir escáner y ajustes' },
     { id: 'fronts', label: 'Escanear caras de adelante' },
     { id: 'flip', label: 'Dar vuelta el mazo' },
@@ -63,7 +69,7 @@ export async function runScan(root, app, { mode } = {}) {
   ];
   const cleanup = () => { clearInterval(statusTimer); stopPage?.(); urls.forEach((u) => URL.revokeObjectURL(u)); api.cancelScanJob?.(); };
   const flow = new Flow(root, {
-    doc: { name: 'Escanear a doble cara', kind: 'printer', sub: 'Alimentador de una cara' },
+    doc: { name: 'Escanear a doble cara', kind: 'printer', sub: glass ? 'Vidrio, hoja por hoja' : 'Alimentador de una cara' },
     steps,
     exit: { label: 'Salir del escaneo', onExit: () => { cleanup(); app.go('home'); } },
   });
@@ -81,6 +87,15 @@ export async function runScan(root, app, { mode } = {}) {
   const dpiSel = h('select.field', { 'aria-label': 'Resolución' }, DPIS.map(([v, l]) => h('option', { value: v, selected: Number(cfg.dpi) === v }, l)));
   const paperSel = h('select.field', { 'aria-label': 'Tamaño del papel' }, PAPERS.map(([v, l]) => h('option', { value: v, selected: cfg.paper === v }, l)));
   const blankChk = h('input', { type: 'checkbox', checked: cfg.removeBlank !== false });
+  const srcSel = h('select.field', { 'aria-label': 'Dónde pones las hojas' },
+    h('option', { value: 'Feeder', selected: !glass }, 'Alimentador: todo el mazo de una vez'),
+    h('option', { value: 'Platen', selected: glass }, 'Vidrio: una hoja a la vez'));
+  // Cambiar el modo cambia los pasos: se guarda lo elegido y se vuelve a armar la pantalla.
+  srcSel.addEventListener('change', async () => {
+    await api.saveScanSettings({ source: srcSel.value, host: scSel.value || cfg.host, color: colorSel.value, dpi: Number(dpiSel.value), paper: paperSel.value, removeBlank: blankChk.checked });
+    cleanup();
+    app.go('scan');
+  });
 
   async function searchScanners() {
     clear(scSel, h('option', { value: '' }, 'Buscando escáneres en tu red…'));
@@ -104,10 +119,15 @@ export async function runScan(root, app, { mode } = {}) {
 
   let ctl = flow.stage({
     chip: 'act',
-    voice: 'scan-intro',
-    title: 'Escanea un mazo por los dos lados',
-    lead: 'Tu escáner lee una sola cara por pasada. Escaneamos las caras de adelante, das vuelta el mazo una vez y escaneamos las de atrás: la app ordena todas las planas sola.',
+    voice: glass ? undefined : 'scan-intro',
+    title: glass ? 'Escanea tus hojas por los dos lados' : 'Escanea un mazo por los dos lados',
+    lead: glass
+      ? 'Pones cada hoja en el vidrio, escaneas lo de adelante, la das vuelta y escaneas lo de atrás. La app arma un solo PDF con todas las planas en orden.'
+      : 'Tu escáner lee una sola cara por pasada. Escaneamos las caras de adelante, das vuelta el mazo una vez y escaneamos las de atrás: la app ordena todas las planas sola.',
     body: h('div.scan-setup',
+      h('div.scan-row',
+        h('div', h('label.label', 'Dónde pones las hojas'), srcSel,
+          h('p.hint', glass ? 'Escaneas la cara de adelante, das vuelta la hoja sobre el vidrio y escaneas la de atrás. Así con cada hoja.' : 'El alimentador lee una cara por pasada: escaneas todo el mazo, lo das vuelta una vez y lo escaneas de nuevo.'))),
       h('div.scan-row',
         h('div', h('label.label', 'Escáner'), h('div.scan-pick', scSel, h('button.btn.ghost.sm', { onclick: searchScanners, title: 'Buscar de nuevo' }, icon('refresh', 'sm'), 'Buscar')), scNote),
         h('div', h('label.label', 'Dirección (si no aparece)'), h('div.scan-pick', ipIn, h('button.btn.ghost.sm', { onclick: useIp }, 'Usar')))),
@@ -126,7 +146,7 @@ export async function runScan(root, app, { mode } = {}) {
   if (k0 === 'merge') return mergeFlow(flow, app, cfg);
   const host = scSel.value;
   if (!host) { toast('Elige un escáner o escribe su dirección.', 'warn'); return app.go('scan'); }
-  cfg = await api.saveScanSettings({ host, color: colorSel.value, dpi: Number(dpiSel.value), paper: paperSel.value, removeBlank: blankChk.checked });
+  cfg = await api.saveScanSettings({ host, source: srcSel.value, color: colorSel.value, dpi: Number(dpiSel.value), paper: paperSel.value, removeBlank: blankChk.checked });
   await api.newScanSession();
 
   stopPage = api.onScanPage(async (p) => {
@@ -213,9 +233,11 @@ export async function runScan(root, app, { mode } = {}) {
         void stopP;
         const ctlE = flow.stage({
           chip: 'act', chipText: 'ATENCIÓN', sound: 'error',
-          title: e.code === 'NO_PAPER' ? 'El alimentador no tiene papel' : 'No se pudo escanear',
-          lead: e.code === 'NO_PAPER' ? 'Pon el mazo en el alimentador, con la parte de arriba entrando primero, y vuelve a intentarlo.' : e.message,
-          actions: [{ key: 'retry', label: 'Intentar de nuevo', primary: true, icon: 'refresh' }],
+          title: e.code === 'NO_PAPER' ? 'El alimentador no tiene papel' : e.code === 'JAM' ? 'Se atascó una hoja' : 'No se pudo escanear',
+          lead: e.code === 'NO_PAPER' ? 'Pon el mazo en el alimentador, con la parte de arriba entrando primero, y vuelve a intentarlo.'
+            : e.code === 'JAM' ? `${e.message.replace(/[<>&]/g, '')} Abre la tapa del alimentador, saca la hoja con cuidado y quita el aviso de la pantalla de la impresora. Después junta otra vez <b>todo el mazo en el mismo orden</b> y escanea esta pasada de nuevo.`
+              : e.message,
+          actions: [{ key: 'retry', label: e.code === 'JAM' ? 'Escanear esta pasada de nuevo' : 'Intentar de nuevo', primary: true, icon: 'refresh' }],
         });
         await ctlE.wait();
         continue;
@@ -233,16 +255,80 @@ export async function runScan(root, app, { mode } = {}) {
     }
   }
 
-  await doPass('fronts', 0);
-  await doPass('backs', pages.fronts.length);
+  // ---------- Vidrio: hoja por hoja ----------
+  async function scanOne(pass, key) {
+    const before = pages[key].length;
+    const res = await api.scanPass({ host, pass, source: 'Platen', color: cfg.color, dpi: cfg.dpi, paper: cfg.paper });
+    for (let i = 0; i < 50 && pages[key].length < before + res.pages; i++) await new Promise((r) => setTimeout(r, 100));
+    return pages[key].length > before;
+  }
+  async function glassLoop() {
+    pages.fronts = []; pages.backs = []; blank.clear();
+    flow.mark('sheets');
+    for (let i = 1; ; i++) {
+      const first = i === 1;
+      const ctlA = flow.stage({
+        chip: 'act',
+        voice: first ? 'scan-vidrio-adelante' : undefined,
+        title: `Hoja ${i}: pon la cara de adelante en el vidrio`,
+        lead: 'Boca abajo sobre el vidrio, con la parte de arriba de la hoja hacia la esquina que marca el escáner. Cierra la tapa.',
+        body: pages.fronts.length ? h('div.scan-strip', pages.fronts.map((f, k) => [h('img.scan-thumb', { src: f.url, alt: `Hoja ${k + 1} adelante` }), pages.backs[k] ? h('img.scan-thumb', { src: pages.backs[k].url, alt: `Hoja ${k + 1} atrás` }) : null])) : null,
+        actions: [
+          { key: 'go', label: 'Escanear cara de adelante', primary: true, icon: 'scan' },
+          first ? null : { key: 'done', label: `Terminé: revisar ${plural(i - 1, 'hoja', 'hojas')}`, icon: 'check', ghost: true },
+        ].filter(Boolean),
+      });
+      if ((await ctlA.wait()) === 'done') return;
+      if (!(await glassScan(`fronts${i}`, 'fronts', `Escaneando la cara de adelante de la hoja ${i}`))) { i--; continue; }
+      for (;;) {
+        const ctlB = flow.stage({
+          chip: 'act',
+          voice: first ? 'scan-vidrio-atras' : undefined,
+          title: `Hoja ${i}: dale vuelta sobre el vidrio`,
+          lead: 'Levanta la tapa, da vuelta la hoja <b>como la página de un libro</b> y déjala en la misma esquina. Cierra la tapa.',
+          body: h('div.scan-strip', h('img.scan-thumb', { src: pages.fronts[pages.fronts.length - 1].url, alt: 'Cara de adelante' })),
+          actions: [
+            { key: 'go', label: 'Escanear cara de atrás', primary: true, icon: 'scan' },
+            { key: 'none', label: 'No tiene nada atrás', ghost: true },
+          ],
+        });
+        if ((await ctlB.wait()) === 'none') { pages.backs.push(null); break; }
+        if (await glassScan(`backs${i}`, 'backs', `Escaneando la cara de atrás de la hoja ${i}`)) break;
+      }
+    }
+  }
+  async function glassScan(pass, key, title) {
+    const ctl = flow.stage({ chip: 'wait', title, lead: 'No levantes la tapa hasta que termine.', progress: true });
+    ctl.setProgress(0.3, 'Escaneando…', '');
+    try {
+      const ok = await scanOne(pass, key);
+      if (!ok) throw new Error('El escáner no entregó la imagen. Inténtalo de nuevo.');
+      ctl.setProgress(1, 'Listo', 'listo', true);
+      play('paso');
+      return true;
+    } catch (e) {
+      const ctlE = flow.stage({ chip: 'act', chipText: 'ATENCIÓN', sound: 'error', title: 'No se pudo escanear', lead: e.message, actions: [{ key: 'retry', label: 'Intentar de nuevo', primary: true, icon: 'refresh' }] });
+      await ctlE.wait();
+      return false;
+    }
+  }
+
+  if (glass) {
+    await glassLoop();
+    if (!pages.fronts.length) { cleanup(); return app.go('scan'); }
+  } else {
+    await doPass('fronts', 0);
+    await doPass('backs', pages.fronts.length);
+  }
 
   // ---------- 5. Revisar ----------
   for (;;) {
     flow.mark('review');
-    const res = await reviewStage(flow, cfg, pages, blank);
+    const res = await reviewStage(flow, cfg, pages, blank, glass);
+    if (res.key === 'redo-all' && glass) { await glassLoop(); if (!pages.fronts.length) { cleanup(); return app.go('scan'); } continue; }
     if (res.key === 'redo-backs') { await doPass('backs', pages.fronts.length); continue; }
     if (res.key === 'redo-all') { await doPass('fronts', 0); await doPass('backs', pages.fronts.length); continue; }
-    cfg = await api.saveScanSettings({ reverseBacks: res.reverseBacks, rotateBacks: res.rotateBacks, removeBlank: res.removeBlank });
+    cfg = await api.saveScanSettings(glass ? { rotateBacks: res.rotateBacks, removeBlank: res.removeBlank } : { reverseBacks: res.reverseBacks, rotateBacks: res.rotateBacks, removeBlank: res.removeBlank });
     // ---------- 6. Guardar ----------
     flow.mark('end');
     let built;
@@ -271,8 +357,8 @@ export function orderPages(fronts, backs, { reverseBacks, rotateBacks, removeBla
   return { sheets, order };
 }
 
-async function reviewStage(flow, cfg, pages, blank) {
-  const opt = { reverseBacks: cfg.reverseBacks !== false, rotateBacks: !!cfg.rotateBacks, removeBlank: cfg.removeBlank !== false };
+async function reviewStage(flow, cfg, pages, blank, glass = false) {
+  const opt = { reverseBacks: !glass && cfg.reverseBacks !== false, rotateBacks: !!cfg.rotateBacks, removeBlank: cfg.removeBlank !== false };
   const grid = h('div.scan-review');
   const summary = h('p.hint');
   const mk = (key, label) => {
@@ -286,7 +372,7 @@ async function reviewStage(flow, cfg, pages, blank) {
     clear(grid, sheets.map((s, i) => h('div.scan-sheet',
       h('div.scan-face', s.front ? h('img', { src: s.front.url, alt: '' }) : h('span.missing', 'Falta'), h('span.tag', `Hoja ${i + 1} · adelante`)),
       h('div.scan-face', { class: [opt.rotateBacks && 'rot', s.back && blank.has(s.back) && 'is-blank', s.back && blank.has(s.back) && opt.removeBlank && 'removed'].filter(Boolean).join(' ') },
-        s.back ? h('img', { src: s.back.url, alt: '' }) : h('span.missing', 'Falta'),
+        s.back ? h('img', { src: s.back.url, alt: '' }) : h('span.missing', glass ? 'Sin nada atrás' : 'Falta'),
         h('span.tag', s.back && blank.has(s.back) ? (opt.removeBlank ? 'En blanco · se quita' : 'En blanco') : 'atrás')))));
     summary.textContent = `El PDF tendrá ${plural(order.length, 'página', 'páginas')} (${plural(sheets.length, 'hoja', 'hojas')}${blank.size && opt.removeBlank ? `, sin ${plural(blank.size, 'cara en blanco', 'caras en blanco')}` : ''}).`;
   }
@@ -301,13 +387,13 @@ async function reviewStage(flow, cfg, pages, blank) {
         h('p', 'Puede que el alimentador haya tomado 2 hojas juntas o que una se haya quedado. Lo más seguro es escanear de nuevo las caras de atrás.')))
       : undefined,
     body: h('div.scan-review-wrap',
-      h('div.scan-opts', mk('reverseBacks', 'Los reversos van en orden inverso (al dar vuelta el mazo)'), mk('rotateBacks', 'Girar los reversos 180° (salieron de cabeza)'), blank.size ? mk('removeBlank', blank.size === 1 ? 'Quitar la cara en blanco' : `Quitar las ${blank.size} caras en blanco`) : null),
+      h('div.scan-opts', glass ? null : mk('reverseBacks', 'Los reversos van en orden inverso (al dar vuelta el mazo)'), mk('rotateBacks', 'Girar los reversos 180° (salieron de cabeza)'), blank.size ? mk('removeBlank', blank.size === 1 ? 'Quitar la cara en blanco' : `Quitar las ${blank.size} caras en blanco`) : null),
       summary, grid),
     actions: [
       { key: 'save', label: 'Guardar el PDF', primary: true, icon: 'save' },
-      { key: 'redo-backs', label: 'Escanear de nuevo las caras de atrás', icon: 'refresh', ghost: true },
+      glass ? null : { key: 'redo-backs', label: 'Escanear de nuevo las caras de atrás', icon: 'refresh', ghost: true },
       { key: 'redo-all', label: 'Empezar de nuevo', ghost: true },
-    ],
+    ].filter(Boolean),
   });
   const key = await ctl.wait();
   return { key, ...opt, order: orderPages(pages.fronts, pages.backs, opt, blank).order };

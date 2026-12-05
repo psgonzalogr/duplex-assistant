@@ -347,7 +347,15 @@ async function scanSelftest(app, real, tag, T) {
     onScanPage: (cb) => { listener = cb; return () => { listener = null; }; },
     cancelScanJob: async () => true,
     readScanImage: async (file) => content.get(file)(),
-    scanPass: async ({ pass }) => {
+    scanPass: async ({ pass, source }) => {
+      if (source === 'Platen') {
+        await wait(700);
+        const sheet = Number(pass.replace(/\D/g, ''));
+        const file = `${pass}-001.jpg`;
+        content.set(file, () => fakeScanPage(`Hoja ${sheet} · ${pass.startsWith('backs') ? 'atrás' : 'adelante'}`, false));
+        listener?.({ pass, n: 1, file });
+        return { pages: 1, cancelled: false };
+      }
       for (let i = 1; i <= SHEETS; i++) {
         await wait(900);
         // Al dar vuelta el mazo, los reversos salen de la última hoja a la primera; la 3 no tiene nada atrás.
@@ -390,6 +398,31 @@ async function scanSelftest(app, real, tag, T) {
     await until(() => h1().includes('Une'));
     await wait(900);
     await T.capture(`${tag}-36-unir-pdf`);
+    // Vidrio: hoja por hoja (la hoja 2 no tiene nada atrás)
+    scanCfg = { ...scanCfg, source: 'Platen' };
+    app.go('scan');
+    await until(() => [...document.querySelectorAll('.scan-setup option')].some((o) => o.textContent.includes('DCP')));
+    await wait(700);
+    await T.capture(`${tag}-37-vidrio-ajustes`);
+    clickText('Empezar a escanear');
+    await until(() => h1().includes('Hoja 1: pon'));
+    clickText('Escanear cara de adelante');
+    await until(() => h1().includes('Hoja 1: dale vuelta'));
+    await wait(900);
+    await T.capture(`${tag}-38-vidrio-dar-vuelta`);
+    clickText('Escanear cara de atrás');
+    await until(() => h1().includes('Hoja 2: pon'));
+    await wait(900);
+    await T.capture(`${tag}-39-vidrio-hoja-2`);
+    clickText('Escanear cara de adelante');
+    await until(() => h1().includes('Hoja 2: dale vuelta'));
+    clickText('No tiene nada atrás');
+    await until(() => h1().includes('Hoja 3: pon'));
+    clickText('Terminé');
+    await until(() => h1().includes('Revisa'));
+    await wait(1200);
+    await T.capture(`${tag}-40-vidrio-revisar`);
+    scanCfg = { ...scanCfg, source: 'Feeder' };
   } finally {
     app.api = base;
     app.go('home');
