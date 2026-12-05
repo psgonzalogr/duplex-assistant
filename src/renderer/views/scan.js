@@ -4,6 +4,7 @@
 import { h, icon, clear, toast, plural } from '../ui.js';
 import { Flow } from '../flow.js';
 import { say, play } from '../audio.js';
+import { BLANK_WIDTH, isBlankGray, toGray } from '../blank.mjs';
 
 const COLORS = [['RGB24', 'Color'], ['Grayscale8', 'Escala de grises'], ['BlackAndWhite1', 'Blanco y negro']];
 const DPIS = [[200, '200 ppp (rápido, liviano)'], [300, '300 ppp (recomendado)'], [600, '600 ppp (máxima calidad, lento)']];
@@ -21,27 +22,17 @@ export function adfScene(mode, { text } = {}) {
     text ? h('span.scene-tag.amber.adf-tag', text) : null);
 }
 
-/** ¿Es una cara en blanco? Cuenta los puntos oscuros de una versión reducida, sin mirar los bordes. */
+/** ¿Es una cara en blanco? Mide la tinta en una versión de 400 px (ver blank.mjs). */
 async function isBlankImage(url) {
   const img = new Image();
   img.src = url;
   await img.decode();
-  const w = 120, hgt = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w));
+  const w = BLANK_WIDTH, hgt = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w));
   const c = new OffscreenCanvas(w, hgt);
   const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
   g.drawImage(img, 0, 0, w, hgt);
-  const { data } = g.getImageData(0, 0, w, hgt);
-  const mx = Math.round(w * 0.06), my = Math.round(hgt * 0.04);
-  let dark = 0, total = 0;
-  for (let y = my; y < hgt - my; y++) {
-    for (let x = mx; x < w - mx; x++) {
-      const i = (y * w + x) * 4;
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      if (lum < 150) dark++;
-      total++;
-    }
-  }
-  return dark / total < 0.002;
+  return isBlankGray(toGray(g.getImageData(0, 0, w, hgt).data), w, hgt);
 }
 
 export async function runScan(root, app, { mode } = {}) {
