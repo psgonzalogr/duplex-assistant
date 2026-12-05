@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('da', {
   driverSettings: (name) => invoke('printer:driver-settings', name),
   resetDriverSettings: (name) => invoke('printer:driver-reset', name),
   setLastPrinter: (name) => invoke('printer:set-last', name),
+  exportCalibration: (name, displayName) => invoke('calibration:export', name, displayName),
+  readCalibration: (name, displayName) => invoke('calibration:read', name, displayName),
+  applyCalibration: (name) => invoke('calibration:apply', name),
 
   scan: () => invoke('scan:start'),
   cancelScan: () => invoke('scan:cancel'),

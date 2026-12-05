@@ -1,5 +1,6 @@
 // Calibración: 2 hojas de prueba y una pregunta visual. Guarda el perfil de la impresora.
 import { h, icon, toast } from '../ui.js';
+import { loadCalibrationFile } from '../calibshare.js';
 import { Flow, printPhase } from '../flow.js';
 import { DOUBLE_ACTION, doubleFeedStage } from '../doublefeed.js';
 import { scene, mini, paperGuide, outputChoices, feedChoices, feedPlace, faceWord, voiceForMovement } from '../scenes.js';
@@ -133,10 +134,28 @@ export async function runCalibration(root, app) {
     scene: scene('flip', { faceUp: profile.faceUp, feed: profile.feed }),
     actions: [
       { key: 'go', label: 'Empezar la prueba', primary: true, icon: 'sparkles' },
+      { key: 'load', label: 'Ya la calibré en otro computador', icon: 'fileUp', ghost: true },
       { key: 'skip', label: 'Saltar la calibración', ghost: true },
     ],
   });
-  if ((await ctl.wait()) === 'skip') {
+  let k0 = await ctl.wait();
+  // Cargar un archivo de calibración guardado en otro computador: sin hojas de prueba.
+  while (k0 === 'load') {
+    if (await loadCalibrationFile(app)) return app.go(app.S.returnTo || 'home', { keepSelection: true });
+    ctl = flow.stage({
+      chip: 'act',
+      title: 'Enseñémosle a la app cómo mueve el papel tu impresora',
+      lead: 'Si tienes el archivo de calibración de otro computador, cárgalo. Si no, haz la prueba con <b>2 hojas</b>: toma un minuto.',
+      scene: scene('flip', { faceUp: profile.faceUp, feed: profile.feed }),
+      actions: [
+        { key: 'go', label: 'Empezar la prueba', primary: true, icon: 'sparkles' },
+        { key: 'load', label: 'Elegir otro archivo', icon: 'fileUp', ghost: true },
+        { key: 'skip', label: 'Saltar la calibración', ghost: true },
+      ],
+    });
+    k0 = await ctl.wait();
+  }
+  if (k0 === 'skip') {
     if ((await riskStage(flow)) === 'skip') {
       await api.updatePrinter(printer, { riskAccepted: true });
       return app.go(app.S.returnTo || 'home', { keepSelection: true });
@@ -227,7 +246,7 @@ export async function runCalibration(root, app) {
     // que se hizo. Si eso contradice lo esperado para ese movimiento, se guarda como corrección.
     const known = await api.printerProfile(printer);
     const invertFix = known.outputFace ? map[0] !== known.keepsOrder : false;
-    profile = await api.updatePrinter(printer, { calibrated: true, riskAccepted: false, invert: map[0], invertFix, rotate: map[1] });
+    profile = await api.updatePrinter(printer, { calibrated: true, riskAccepted: false, importedFrom: null, invert: map[0], invertFix, rotate: map[1] });
     break;
   }
 

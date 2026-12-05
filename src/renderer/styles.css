@@ -721,3 +721,10 @@ dialog.feedback .hint { margin: 14px 0 0; font-size: 13px; color: var(--apagado)
 .adf-scene.flip .adf-sheet.stack { opacity: .35; }
 .adf-scene .adf-tag { left: calc(50% + 190px); top: 30px; }
 @media (max-width: 1180px) { .scan-row, .scan-row.three { grid-template-columns: 1fr; } }
+
+/* Llevar la calibración a otro computador */
+.calib-share { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--linea); display: flex; flex-direction: column; gap: 10px; }
+.calib-share .hint { margin: 0; }
+.calib-share-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+dialog.calib .calib-kv { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: var(--pozo); border: 1px solid var(--linea); }
+dialog.calib .note { margin-bottom: 14px; }

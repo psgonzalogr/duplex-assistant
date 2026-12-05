@@ -3,6 +3,7 @@ import { h, icon, clear, toast } from '../ui.js';
 import { paperGuide, faceWord, isTop } from '../scenes.js';
 import { saveFeed } from './calibrate.js';
 import { optionLabel, choiceLabel, optionHint, optionRecommended } from '../cups-es.js';
+import { saveCalibrationFile, loadCalibrationFile } from '../calibshare.js';
 
 const OUTPUTS = [
   ['', 'No lo sé todavía (se pregunta al imprimir)'],
@@ -48,8 +49,11 @@ export function mountPrinter(root, app) {
       prof.calibrated
         ? h('div.note.ok', icon('circleCheck'), h('p', 'Calibrada. La app sabe cómo dar vuelta los reversos en esta impresora.'))
         : h('div.note.warn', icon('alert'), h('p', 'Todavía no está calibrada. Usa 2 hojas de prueba y toma un minuto.')),
-      prof.calibrated && typeof prof.stackReversed !== 'boolean'
+      prof.calibrated && typeof prof.stackReversed !== 'boolean' && !prof.importedFrom
         ? h('div.note.info', icon('info'), h('p', 'Vuelve a calibrar: ahora la app también aprende en qué orden se apilan las hojas, para que el mazo termine ordenado con la página 1 arriba y no tengas que girar hojas.'))
+        : null,
+      prof.calibrated && prof.importedFrom
+        ? h('p.hint', `Calibración cargada desde un archivo${prof.importedFrom.system ? ` (${({ win32: 'Windows', linux: 'Linux', darwin: 'macOS' })[prof.importedFrom.system] || prof.importedFrom.system})` : ''}.${typeof prof.stackReversed !== 'boolean' ? ' El orden del mazo al terminar se mide si vuelves a calibrar aquí (opcional).' : ''}`)
         : null,
       h('dl.kv',
         h('dt', 'El papel entra'), h('dd', prof.feed === 'top' ? 'Por arriba (alimentador)' : prof.feed === 'bottom' ? 'Por abajo (cajón o bandeja)' : 'Sin dato'),
@@ -58,7 +62,13 @@ export function mountPrinter(root, app) {
         h('dt', 'Reversos girados 180°'), h('dd', prof.rotate ? 'Sí' : 'No'),
         h('dt', 'Mazo al terminar'), h('dd', typeof prof.stackReversed === 'boolean' && prof.outputFace ? 'Ordenado, con la página 1 arriba' : 'Sin medir'),
         h('dt', 'Velocidad medida'), h('dd', `~${prof.secPerSheet} s por cara`)),
-      h('button.btn.primary', { onclick: () => app.go('calibrate', { returnTo: 'printer' }) }, icon('sparkles'), prof.calibrated ? 'Volver a calibrar' : 'Calibrar ahora'));
+      h('div.stage-actions',
+        h('button.btn.primary', { onclick: () => app.go('calibrate', { returnTo: 'printer' }) }, icon('sparkles'), prof.calibrated ? 'Volver a calibrar' : 'Calibrar ahora')),
+      h('div.calib-share',
+        h('p.hint', '¿Usas esta impresora en otro computador o en otro sistema? Guarda la calibración en un archivo y cárgala allá: no tendrás que gastar hojas de nuevo.'),
+        h('div.calib-share-btns',
+          h('button.btn.ghost.sm', { disabled: !prof.calibrated, title: prof.calibrated ? '' : 'Primero calibra esta impresora', onclick: () => saveCalibrationFile(app) }, icon('fileDown', 'sm'), 'Guardar en un archivo'),
+          h('button.btn.ghost.sm', { onclick: async () => { if (await loadCalibrationFile(app)) render(); } }, icon('fileUp', 'sm'), 'Cargar desde un archivo'))));
 
     const capInput = h('input.field.tnum', { type: 'number', min: '5', max: '500', value: String(prof.capacity) });
     capInput.addEventListener('change', async () => {

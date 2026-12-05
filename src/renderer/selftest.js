@@ -1,4 +1,5 @@
 import { startTour } from './tour.js';
+import { _confirmCalibration } from './calibshare.js';
 // Autoprueba visual: recorre las pantallas con una impresora simulada y guarda capturas.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -311,6 +312,20 @@ export async function selftest(app, samplePath) {
     }
     fakeProfile = { ...fakeProfile, feed: 'bottom', faceUp: true };
 
+    // Llevar la calibración a otro computador
+    app.go('printer');
+    await until(() => document.querySelector('.calib-share'));
+    document.querySelector('.calib-share').scrollIntoView({ block: 'center' });
+    await wait(700);
+    await T.capture(`${tag}-41-calibracion-archivo`);
+    const dlgP = _confirmCalibration(app, { fromPrinter: 'Brother DCP-T710W Printer', fromSystem: 'Windows', exportedAt: '2026-12-05T13:00:00Z', model: 'DCP-T710W', targetModel: 'DCP-T710W', modelMismatch: false, skipped: ['stackReversed'] });
+    await wait(600);
+    await T.capture(`${tag}-42-cargar-calibracion`);
+    document.querySelector('dialog.calib button.btn.ghost:not(.fb-close)').click();
+    await dlgP;
+    app.go('home');
+    await wait(300);
+
     // Escanear a doble cara (escáner simulado)
     await scanSelftest(app, real, tag, T);
   }
@@ -406,6 +421,7 @@ async function scanSelftest(app, real, tag, T) {
     await T.capture(`${tag}-37-vidrio-ajustes`);
     clickText('Empezar a escanear');
     await until(() => h1().includes('Hoja 1: pon'));
+    await wait(400);
     clickText('Escanear cara de adelante');
     await until(() => h1().includes('Hoja 1: dale vuelta'));
     await wait(900);
@@ -416,8 +432,10 @@ async function scanSelftest(app, real, tag, T) {
     await T.capture(`${tag}-39-vidrio-hoja-2`);
     clickText('Escanear cara de adelante');
     await until(() => h1().includes('Hoja 2: dale vuelta'));
+    await wait(400);
     clickText('No tiene nada atrás');
     await until(() => h1().includes('Hoja 3: pon'));
+    await wait(400);
     clickText('Terminé');
     await until(() => h1().includes('Revisa'));
     await wait(1200);

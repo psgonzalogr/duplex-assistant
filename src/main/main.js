@@ -14,6 +14,7 @@ const updater = require('./updater');
 const escl = require('./escl');
 const escaneres = require('./escaneres');
 const scanjoin = require('./scanjoin');
+const calibfile = require('./calibfile');
 const printing = process.platform === 'win32' ? require('./printing/windows') : require('./printing/linux');
 
 const RENDERER = path.join(__dirname, '..', '..', 'dist', 'renderer');
@@ -119,6 +120,41 @@ function registerIpc() {
   });
   handle('printer:update', (name, patch) => store.updatePrinter(name, patch));
   handle('printer:set-last', (name) => store.set('lastPrinter', name));
+  // Guardar la calibración en un archivo y cargarla en otro computador o sistema (sin gastar hojas).
+  let pendingCalib = null;
+  const safeName = (n) => String(n || 'impresora').replace(/[\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  handle('calibration:export', async (name, displayName) => {
+    const prof = store.printer(name);
+    if (!prof.calibrated) throw new Error('Esta impresora todavía no está calibrada: no hay nada que guardar.');
+    const data = calibfile.toFile(prof, { printer: name, displayName, platform: process.platform, appVersion: app.getVersion() });
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Guardar la calibración en un archivo',
+      defaultPath: path.join(app.getPath('documents'), `Calibración ${safeName(displayName || name)}.json`),
+      filters: [{ name: 'Calibración de Duplex Assistant', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    await fs.promises.writeFile(r.filePath, JSON.stringify(data, null, 2));
+    return { path: r.filePath, name: path.basename(r.filePath), dir: path.dirname(r.filePath) };
+  });
+  handle('calibration:read', async (name, displayName) => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Elige el archivo de calibración',
+      properties: ['openFile'],
+      filters: [{ name: 'Calibración de Duplex Assistant', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const st = await fs.promises.stat(r.filePaths[0]);
+    if (st.size > 256 * 1024) throw new Error('El archivo no es una calibración de Duplex Assistant.');
+    const res = calibfile.fromFile(await fs.promises.readFile(r.filePaths[0], 'utf8'), { platform: process.platform, printer: name, displayName });
+    pendingCalib = { printer: name, patch: res.patch };
+    return { ...res.summary, file: path.basename(r.filePaths[0]) };
+  });
+  handle('calibration:apply', (name) => {
+    if (!pendingCalib || pendingCalib.printer !== name) throw new Error('Vuelve a elegir el archivo de calibración.');
+    const prof = store.updatePrinter(name, pendingCalib.patch);
+    pendingCalib = null;
+    return prof;
+  });
   handle('printer:options', (name) => printing.printerOptions(name));
   handle('printer:driver-settings', (name) => printing.openDriverSettings(name));
   handle('printer:driver-reset', (name) => printing.resetDriverSettings(name));
