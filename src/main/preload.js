@@ -40,6 +40,26 @@ contextBridge.exposeInMainWorld('da', {
   findExportedPdf: (file, since, via) => invoke('office:find-pdf', file, since, via),
   pickExportedPdf: (file) => invoke('office:pick-pdf', file),
 
+  scanSettings: () => invoke('escaneo:settings'),
+  saveScanSettings: (patch) => invoke('escaneo:save-settings', patch),
+  findScanners: () => invoke('escaneo:find'),
+  probeScanner: (host) => invoke('escaneo:probe', host),
+  scannerCaps: (host) => invoke('escaneo:capabilities', host),
+  scannerStatus: (host) => invoke('escaneo:status', host),
+  newScanSession: () => invoke('escaneo:new-session'),
+  scanPass: (args) => invoke('escaneo:pass', args),
+  cancelScanJob: () => invoke('escaneo:cancel'),
+  readScanImage: (file) => invoke('escaneo:read-image', file),
+  buildScanPdf: (args) => invoke('escaneo:build', args),
+  pickScanPdf: (title) => invoke('escaneo:pick-pdf', title),
+  mergeScanPdfs: (args) => invoke('escaneo:merge', args),
+  saveScanPdf: (args) => invoke('escaneo:save', args),
+  onScanPage: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('escaneo:page', h);
+    return () => ipcRenderer.removeListener('escaneo:page', h);
+  },
+
   planJob: (args) => invoke('job:plan', args),
   print: (args) => invoke('job:print', args),
   queue: (printer) => invoke('job:queue', printer),

@@ -49,6 +49,15 @@
     "run-adelante": "Ahora salen las caras de adelante. Ya casi terminamos: el mazo va a quedar ordenado.",
     "apilado-pregunta": "Ahora fíjate en la hoja que quedó arriba del montón. Si ves el lado en blanco, levántala y dale vuelta. Elige en la pantalla si dice hoja uno u hoja dos.",
     "doble-cal": "La impresora tomó dos hojas juntas. No guardé esta prueba, para no aprender un orden equivocado. Deja secar la tinta, airea las hojas y repitamos la prueba con dos hojas nuevas.",
-    "doble-run": "La impresora tomó dos hojas juntas, así que desde esa hoja los reversos quedan corridos. Saca las hojas de este lote, pon hojas nuevas y aprieta Repetir este lote. La próxima vez, deja secar la tinta y airea las hojas antes de ponerlas."
+    "doble-run": "La impresora tomó dos hojas juntas, así que desde esa hoja los reversos quedan corridos. Saca las hojas de este lote, pon hojas nuevas y aprieta Repetir este lote. La próxima vez, deja secar la tinta y airea las hojas antes de ponerlas.",
+    "scan-intro": "Vamos a escanear tu mazo por los dos lados. Tu escáner lee una sola cara por pasada, así que primero escaneamos las caras de adelante, das vuelta el mazo una vez y escaneamos las de atrás. Yo ordeno todas las páginas.",
+    "scan-poner": "Pon el mazo en el alimentador, con lo escrito hacia arriba y la parte de arriba de las hojas entrando primero. Cuando esté listo, aprieta el botón rojo.",
+    "scan-frentes": "Estoy escaneando las caras de adelante. No toques las hojas mientras pasan.",
+    "scan-vuelta": "Ahora toma las hojas que salieron, sin desordenarlas, dalas vuelta como la página de un libro y ponlas otra vez en el alimentador, con la parte de arriba entrando primero. Luego aprieta el botón rojo.",
+    "scan-reversos": "Estoy escaneando las caras de atrás. Ya casi terminamos.",
+    "scan-revisar": "Listo el escaneo. Revisa que cada hoja tenga su reverso. Si algo no calza, corrígelo con las casillas, y después guarda el PDF.",
+    "scan-distintos": "Ojo: no escaneé la misma cantidad de caras de adelante que de atrás. Puede que el alimentador haya tomado dos hojas juntas. Te recomiendo escanear de nuevo las caras de atrás.",
+    "scan-listo": "¡Listo! Tu escaneo quedó guardado con todas las páginas en orden.",
+    "scan-unir": "Elige el PDF con las caras de adelante y el PDF con las caras de atrás. Yo los intercalo en un solo documento."
   }
 }

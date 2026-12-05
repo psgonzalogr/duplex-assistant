@@ -11,6 +11,9 @@ const convert = require('./convert');
 const officeApps = require('./officeapps');
 const scanner = require('./scanner');
 const updater = require('./updater');
+const escl = require('./escl');
+const escaneres = require('./escaneres');
+const scanjoin = require('./scanjoin');
 const printing = process.platform === 'win32' ? require('./printing/windows') : require('./printing/linux');
 
 const RENDERER = path.join(__dirname, '..', '..', 'dist', 'renderer');
@@ -212,6 +215,96 @@ function registerIpc() {
   });
   handle('job:queue', (printer) => printing.queue(printer));
   handle('job:cancel', (printer, ref) => (typeof ref === 'string' ? printing.cancel(printer, ref) : false));
+  // ---------- Escanear a doble cara (eSCL) ----------
+  const scanImages = new Set(); // imágenes escaneadas que la interfaz puede leer
+  let scanSignal = null;
+  let scanDir = null;
+  handle('escaneo:settings', () => ({ host: null, color: 'RGB24', dpi: 300, paper: 'letter', reverseBacks: true, rotateBacks: false, removeBlank: true, ...store.get('scan', {}) }));
+  handle('escaneo:save-settings', (patch) => { const s = { ...store.get('scan', {}), ...patch }; store.set('scan', s); return s; });
+  handle('escaneo:find', () => escaneres.find(store.get('scan', {}).host));
+  handle('escaneo:probe', async (host) => {
+    const h = String(host || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!/^[\w.:[\]-]+$/.test(h)) throw new Error('Escribe la dirección del escáner, por ejemplo 192.168.1.20.');
+    const r = await escl.probe(h);
+    if (!r) throw new Error('No encontré un escáner en esa dirección. Revisa que esté encendido y en la misma red.');
+    return r;
+  });
+  handle('escaneo:capabilities', (host) => escl.capabilities(host));
+  handle('escaneo:status', (host) => escl.status(host));
+  handle('escaneo:new-session', async () => {
+    scanDir = path.join(os.tmpdir(), 'duplex-assistant', 'escaneos', String(Date.now()));
+    await fs.promises.mkdir(scanDir, { recursive: true });
+    return scanDir;
+  });
+  handle('escaneo:pass', async ({ host, pass, source, color, dpi, paper }) => {
+    if (!scanDir) throw new Error('Falta empezar el escaneo.');
+    if (!/^(fronts|backs)\d*$/.test(String(pass))) throw new Error('Pasada desconocida.');
+    const caps = await escl.capabilities(host);
+    const useFeeder = source !== 'Platen' && !!caps.adf;
+    const src = useFeeder ? caps.adf : caps.platen;
+    // Algunos equipos (Brother) escanean el vidrio si el alimentador está vacío: se revisa antes.
+    if (useFeeder) {
+      const st = await escl.status(host).catch(() => null);
+      if (st && st.paperLoaded === false) throw Object.assign(new Error('El alimentador no tiene papel.'), { code: 'NO_PAPER' });
+    }
+    const signal = { cancelled: false };
+    scanSignal = signal;
+    let n = 0;
+    try {
+      n = await escl.scanPass(host, {
+        source: useFeeder ? 'Feeder' : 'Platen', color, dpi, paper, version: caps.version,
+        maxWidth: src?.maxWidth, maxHeight: src?.maxHeight,
+      }, async (buf, i) => {
+        const file = path.join(scanDir, `${pass}-${String(i).padStart(3, '0')}.jpg`);
+        await fs.promises.writeFile(file, buf);
+        scanImages.add(file);
+        if (win && !win.isDestroyed()) win.webContents.send('escaneo:page', { pass, n: i, file });
+      }, signal);
+    } finally {
+      if (scanSignal === signal) scanSignal = null;
+    }
+    return { pages: n, cancelled: signal.cancelled };
+  });
+  handle('escaneo:cancel', () => { if (scanSignal) scanSignal.cancelled = true; return true; });
+  handle('escaneo:read-image', async (file) => {
+    if (!scanImages.has(file)) throw new Error('Imagen no autorizada.');
+    return new Uint8Array(await fs.promises.readFile(file));
+  });
+  handle('escaneo:build', async ({ pages, dpi }) => {
+    if (!scanDir) throw new Error('Falta escanear.');
+    for (const p of pages) if (!scanImages.has(p.file)) throw new Error('Imagen no autorizada.');
+    const out = path.join(scanDir, `escaneo-doble-cara-${Date.now()}.pdf`);
+    await scanjoin.buildFromImages(pages, out, dpi);
+    allowedPdfs.add(out);
+    return { pdfPath: out, pages: pages.length };
+  });
+  handle('escaneo:pick-pdf', async (title) => {
+    const r = await dialog.showOpenDialog(win, { title: title || 'Elige el PDF', properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    allowedPdfs.add(r.filePaths[0]);
+    return { path: r.filePaths[0], name: path.basename(r.filePaths[0]) };
+  });
+  handle('escaneo:merge', async ({ fronts, backs, reverseBacks, rotateBacks }) => {
+    if (!allowedPdfs.has(fronts) || !allowedPdfs.has(backs)) throw new Error('Archivo no autorizado.');
+    const dir = path.join(os.tmpdir(), 'duplex-assistant', 'escaneos', String(Date.now()));
+    await fs.promises.mkdir(dir, { recursive: true });
+    const r = await scanjoin.mergePdfs(fronts, backs, path.join(dir, 'unido-doble-cara.pdf'), { reverseBacks, rotateBacks });
+    allowedPdfs.add(r.outPath);
+    return { pdfPath: r.outPath, pages: r.pages, mismatch: r.mismatch };
+  });
+  handle('escaneo:save', async ({ pdfPath, suggested }) => {
+    if (!allowedPdfs.has(pdfPath)) throw new Error('Archivo no autorizado.');
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Guardar el escaneo como PDF',
+      defaultPath: path.join(app.getPath('documents'), suggested || `Escaneo ${stamp}.pdf`),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    await fs.promises.copyFile(pdfPath, r.filePath);
+    allowedPdfs.add(r.filePath);
+    return { path: r.filePath, name: path.basename(r.filePath), dir: path.dirname(r.filePath) };
+  });
   handle('job:calibration', async () => {
     const cal = await compose.buildCalibration(path.join(os.tmpdir(), 'duplex-assistant', 'calibracion'));
     allowedPdfs.add(cal.fronts); allowedPdfs.add(cal.backs);

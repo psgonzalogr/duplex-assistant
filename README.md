@@ -10,7 +10,7 @@ Windows y Linux · Desarrollado por <a href="https://safe-tech.cl">SafeTech</a><
 
 ## Qué hace
 
-- **Guía por voz**: 36 frases grabadas con la voz Zabra (ElevenLabs), que dicen qué hacer en cada paso, incluido el movimiento exacto del mazo para tu impresora. Se activa o desactiva en el primer inicio y en cualquier momento con el botón **Voz**, arriba a la derecha.
+- **Guía por voz**: 58 frases grabadas con la voz Zabra (ElevenLabs), que dicen qué hacer en cada paso, incluido el movimiento exacto del mazo para tu impresora. Se activa o desactiva en el primer inicio y en cualquier momento con el botón **Voz**, arriba a la derecha.
 - **Sonidos** al avanzar, cuando te toca actuar y cuando algo termina. Se activan o desactivan por separado con el botón **Sonidos**.
 - **Tour guiado** de un minuto en el primer inicio, que ilumina cada parte de la pantalla. Se repite con el botón **?**.
 - **Calibración obligatoria** en el primer inicio. Se puede saltar, pero solo marcando una casilla que acepta el riesgo de perder hojas.
@@ -35,6 +35,12 @@ Windows y Linux · Desarrollado por <a href="https://safe-tech.cl">SafeTech</a><
 - **Opciones de impresora en español** (Linux): las opciones del driver traducidas, con las recomendadas para doble cara manual.
 - **Reportar un problema o sugerencia** desde el pie de la ventana, con un correo que ya trae los datos de la app y de la impresora.
 - **Se actualiza sola, si tú quieres**: al abrir revisa si hay una versión nueva en GitHub y te avisa. La descarga solo empieza si aprietas **Actualizar** y la instalación con **Reiniciar y actualizar**. Nunca interrumpe una impresión. También puedes buscar a mano desde «Buscar actualizaciones», en el pie de la ventana. Funciona con el instalador de Windows y con el AppImage de Linux.
+
+- **Escanear a doble cara** (nuevo en 1.9.0): si tu multifuncional solo escanea una cara por pasada (como la Brother DCP-T710W), escaneas el mazo por adelante, lo das vuelta una vez y lo escaneas por atrás. La app intercala las planas sola, quita las caras de atrás que estén en blanco y te deja revisar cada hoja antes de guardar el PDF. Encuentra el escáner a partir de tus impresoras instaladas (protocolo eSCL/AirScan, por la red) o por su dirección IP. Si ya escaneaste con otro programa, **Unir 2 PDF** intercala un PDF de caras de adelante con uno de caras de atrás.
+
+| Escanear: revisar las hojas | Escanear: dar vuelta el mazo |
+|---|---|
+| ![Revisión del escaneo a doble cara](docs/34-revisar.png) | ![Dar vuelta el mazo en el alimentador](docs/33-dar-vuelta.png) |
 
 | Dar vuelta el mazo | Calibración |
 |---|---|
@@ -80,6 +86,8 @@ Si prefieres hacerlo a mano, descarga el `.AppImage` desde [Releases](https://gi
 2. Indica cuántas copias quieres y, si hace falta, qué páginas (por ejemplo `1-4, 7`).
 3. La primera vez aprieta **Calibrar impresora**: son 2 hojas y un minuto.
 4. Aprieta **Imprimir a doble cara** y sigue lo que indica cada paso. En la mitad del trabajo tomas el mazo y lo vuelves a poner como muestra la animación.
+
+Para escanear a doble cara, aprieta **Escanear** arriba, elige el escáner y sigue los pasos: caras de adelante, dar vuelta el mazo, caras de atrás, revisar y guardar.
 
 ## Desarrollo
 

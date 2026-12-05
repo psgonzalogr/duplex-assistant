@@ -4,6 +4,7 @@ import { mountHome } from './views/home.js';
 import { mountPrinter } from './views/printer.js';
 import { runPrint } from './views/run.js';
 import { runCalibration } from './views/calibrate.js';
+import { runScan } from './views/scan.js';
 import logoSafeTech from '../../assets/logo-safetech-dark.png';
 import { createUpdater } from './update.js';
 import { MARK } from './brand.js';
@@ -61,6 +62,7 @@ const main = h('main');
 function shell() {
   const nav = h('nav.nav', { 'aria-label': 'Secciones' },
     (navBtns.home = h('button', { onclick: () => go('home') }, icon('printer', 'sm'), 'Imprimir')),
+    (navBtns.scan = h('button', { 'data-nav': 'scan', onclick: () => go('scan') }, icon('scan', 'sm'), 'Escanear')),
     (navBtns.printer = h('button', { 'data-nav': 'printer', onclick: () => go('printer') }, icon('settings', 'sm'), 'Impresora')));
   const top = h('header.topbar',
     h('div.brand', h('span.brand-mark', { html: MARK }), h('span.brand-name', 'Duplex Assistant ', h('span', '· doble cara fácil'))),
@@ -95,7 +97,7 @@ function go(view, opts = {}) {
   S.calSkipFirst = !!opts.skipFirst;
   if (view === 'home' && !opts.keepSelection && S.lastJobDone) { /* se mantiene la selección */ }
   for (const [k, b] of Object.entries(navBtns)) b.setAttribute('aria-current', k === view ? 'page' : 'false');
-  const busy = view === 'run' || view === 'calibrate';
+  const busy = view === 'run' || view === 'calibrate' || view === 'scan';
   Object.values(navBtns).forEach((b) => (b.disabled = busy));
   app.updater?.setBusy(busy);
   if (view === 'welcome') { Object.values(navBtns).forEach((b) => (b.disabled = true)); app.current = mountWelcome(main, app); return; }
@@ -103,6 +105,7 @@ function go(view, opts = {}) {
   else if (view === 'printer') app.current = mountPrinter(main, app);
   else if (view === 'run') runPrint(main, app, opts.job).catch(fail);
   else if (view === 'calibrate') runCalibration(main, app).catch(fail);
+  else if (view === 'scan') runScan(main, app, { mode: opts.mode }).catch(fail);
   if (!busy) refreshProfile();
 }
 

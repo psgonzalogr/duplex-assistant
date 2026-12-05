@@ -310,6 +310,89 @@ export async function selftest(app, samplePath) {
       await T.capture(`${tag}-24-guia-arriba-paso${i + 1}`);
     }
     fakeProfile = { ...fakeProfile, feed: 'bottom', faceUp: true };
+
+    // Escanear a doble cara (escáner simulado)
+    await scanSelftest(app, real, tag, T);
   }
   await T.done();
+}
+
+/** Páginas de mentira para las capturas: una hoja con título y líneas, o en blanco. */
+async function fakeScanPage(label, blank) {
+  const c = new OffscreenCanvas(510, 660);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fdfdfb'; g.fillRect(0, 0, 510, 660);
+  if (!blank) {
+    g.fillStyle = '#1f3a5f'; g.fillRect(40, 40, 430, 34);
+    g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText(label, 54, 64);
+    g.fillStyle = '#9aa3ad';
+    for (let y = 110; y < 600; y += 22) g.fillRect(40, y, 160 + ((y * 37) % 270), 8);
+  }
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 })).arrayBuffer());
+}
+
+async function scanSelftest(app, real, tag, T) {
+  const SHEETS = 4;
+  let listener = null;
+  let scanCfg = { host: '192.168.1.20', color: 'RGB24', dpi: 300, paper: 'letter', reverseBacks: true, rotateBacks: false, removeBlank: true };
+  const content = new Map();
+  const base = app.api;
+  app.api = {
+    ...base,
+    scanSettings: async () => scanCfg,
+    saveScanSettings: async (p) => (scanCfg = { ...scanCfg, ...p }),
+    findScanners: async () => { await wait(400); return [{ host: '192.168.1.20', model: 'Brother DCP-T710W', adf: true }]; },
+    scannerStatus: async () => ({ state: 'Idle', adf: 'ScannerAdfLoaded', paperLoaded: true }),
+    newScanSession: async () => 'selftest',
+    onScanPage: (cb) => { listener = cb; return () => { listener = null; }; },
+    cancelScanJob: async () => true,
+    readScanImage: async (file) => content.get(file)(),
+    scanPass: async ({ pass }) => {
+      for (let i = 1; i <= SHEETS; i++) {
+        await wait(900);
+        // Al dar vuelta el mazo, los reversos salen de la última hoja a la primera; la 3 no tiene nada atrás.
+        const sheet = pass === 'backs' ? SHEETS + 1 - i : i;
+        const file = `${pass}-${String(i).padStart(3, '0')}.jpg`;
+        content.set(file, () => fakeScanPage(`Hoja ${sheet} · ${pass === 'backs' ? 'atrás' : 'adelante'}`, pass === 'backs' && sheet === 3));
+        listener?.({ pass, n: i, file });
+      }
+      return { pages: SHEETS, cancelled: false };
+    },
+    buildScanPdf: async ({ pages }) => ({ pdfPath: 'selftest.pdf', pages: pages.length }),
+    saveScanPdf: async () => ({ path: 'Documentos/Escaneo doble cara.pdf', name: 'Escaneo doble cara.pdf', dir: 'Documentos' }),
+  };
+  const h1 = () => document.querySelector('.stage h1')?.textContent || '';
+  try {
+    app.go('scan');
+    await until(() => [...document.querySelectorAll('.scan-setup option')].some((o) => o.textContent.includes('DCP')));
+    await wait(900);
+    await T.capture(`${tag}-30-escanear-ajustes`);
+    clickText('Empezar a escanear');
+    await until(() => h1().includes('Pon el mazo'));
+    await wait(1600);
+    await T.capture(`${tag}-31-poner-mazo`);
+    clickText('Escanear caras de adelante');
+    await until(() => document.querySelectorAll('.scan-thumb').length >= 2);
+    await wait(300);
+    await T.capture(`${tag}-32-escaneando`);
+    await until(() => h1().includes('Da vuelta'));
+    await wait(1600);
+    await T.capture(`${tag}-33-dar-vuelta`);
+    clickText('Escanear caras de atrás');
+    await until(() => h1().includes('Revisa'), 30000);
+    await wait(1200);
+    await T.capture(`${tag}-34-revisar`);
+    clickText('Guardar el PDF');
+    await until(() => h1().includes('Listo'));
+    await wait(1200);
+    await T.capture(`${tag}-35-escaneo-listo`);
+    app.go('scan', { mode: 'merge' });
+    await until(() => h1().includes('Une'));
+    await wait(900);
+    await T.capture(`${tag}-36-unir-pdf`);
+  } finally {
+    app.api = base;
+    app.go('home');
+    await wait(300);
+  }
 }

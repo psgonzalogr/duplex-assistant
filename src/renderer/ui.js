@@ -39,9 +39,12 @@ import playIcon from 'lucide-static/icons/play.svg?raw';
 import mail from 'lucide-static/icons/mail.svg?raw';
 import copy from 'lucide-static/icons/copy.svg?raw';
 import feedback from 'lucide-static/icons/message-square-warning.svg?raw';
+import scanIcon from 'lucide-static/icons/scan-line.svg?raw';
+import save from 'lucide-static/icons/save.svg?raw';
+import combine from 'lucide-static/icons/combine.svg?raw';
 
 const ICONS = {
-  volumeOn, volumeOff, bell, bellOff, help, play: playIcon,
+  volumeOn, volumeOff, bell, bellOff, help, play: playIcon, scan: scanIcon, save, combine,
   printer, fileText, fileSheet, presentation, image, file, folderOpen, search, settings, refresh, check,
   chevronLeft, chevronRight, minus, plus, rotate, layers, alert, hourglass, hand, x, external, sliders,
   sparkles, flip, arrowUp, info, book, arrowLeft, circleCheck, mail, copy, feedback,
