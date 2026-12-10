@@ -48,6 +48,19 @@ function planSheets(pages, copies) {
   return sheets;
 }
 
+/**
+ * Valida una lista de hojas pedida desde afuera (para reimprimir solo las que fallaron).
+ * Cada hoja: { copy, front, back } con índices 0-based dentro del documento (back puede ser null).
+ */
+function checkSheets(list, total) {
+  if (!Array.isArray(list) || !list.length || list.length > 5000) throw new RangeError('No hay hojas para imprimir.');
+  const idx = (v, nullable) => (nullable && v === null) || (Number.isInteger(v) && v >= 0 && v < total);
+  return list.map((s) => {
+    if (!s || !idx(s.front, false) || !idx(s.back, true)) throw new RangeError('Una de las hojas pedidas no existe en el documento.');
+    return { copy: Number.isInteger(s.copy) && s.copy > 0 ? s.copy : 1, front: s.front, back: s.back };
+  });
+}
+
 /** Divide en lotes según la capacidad de la bandeja (hojas por pasada). */
 function splitBatches(sheets, capacity) {
   const cap = Math.max(1, Math.floor(capacity) || sheets.length || 1);
@@ -144,7 +157,8 @@ async function buildJob(pdfPath, opts) {
   const total = src.getPageCount();
   const pages = parseRange(opts.range, total);
   const copies = Math.max(1, Math.floor(opts.copies) || 1);
-  const sheets = planSheets(pages, copies);
+  // opts.sheets: hojas concretas (reimprimir las que fallaron); si no, todas las de las copias pedidas
+  const sheets = opts.sheets ? checkSheets(opts.sheets, total) : planSheets(pages, copies);
   const batches = splitBatches(sheets, opts.capacity || sheets.length);
   await fs.mkdir(opts.outDir, { recursive: true });
 
@@ -183,6 +197,7 @@ async function buildJob(pdfPath, opts) {
       passes: !twoSided ? ['fronts'] : backsFirst ? ['backs', 'fronts'] : ['fronts', 'backs'],
       fronts,
       backs,
+      list: batch.map(({ copy, front, back }) => ({ copy, front, back })), // hojas del lote, en el orden del documento
       firstCopy: batch[0].copy,
       lastCopy: batch[batch.length - 1].copy,
     });
@@ -196,6 +211,9 @@ async function buildJob(pdfPath, opts) {
     blanksPerCopy: pages.length % 2,
     lastPage: pages[pages.length - 1] + 1, // número (1-based) de la última página de cada copia
     backsFirst: backsFirst && hasBacks(sheets),
+    // Se sabe en qué orden salen las hojas: la segunda pasada imprime primero la última hoja del lote,
+    // así que si algo falla a mitad, las que salieron bien son las últimas del lote (ver passOrder).
+    ordered: known,
     batches: out,
   };
 }
@@ -273,6 +291,6 @@ async function pageCount(pdfPath) {
 }
 
 module.exports = {
-  parseRange, planSheets, splitBatches, backOrder, buildJob, buildCalibration, calibrationFromAnswer, pageCount,
+  parseRange, planSheets, checkSheets, splitBatches, backOrder, buildJob, buildCalibration, calibrationFromAnswer, pageCount,
   keepsOrder, effectiveInvert, backsFirstFor, passOrder,
 };

@@ -41,6 +41,7 @@ export async function selftest(app, samplePath) {
   };
   // Sin audio y con preferencias simuladas: la autoprueba no suena ni cambia la configuración real.
   window.__daMute = true;
+  window.__daDrySecs = 2; // la espera de secado, corta en la autoprueba
   let fakeSettings = { voice: true, sounds: true, onboarded: true };
   app.S.settings = fakeSettings;
   app.applySettings();
@@ -151,6 +152,13 @@ export async function selftest(app, samplePath) {
 
     // Flujo de impresión
     app.go('run', { job: { file: app.S.selected, pdfPath: app.S.prepared.pdfPath, copies: 10, range: '' } });
+    // Impresora de tinta: la primera vez ofrece el secado lento del driver
+    await until(() => /secado lento|bandeja/.test(document.querySelector('.stage h1')?.textContent || ''));
+    if (document.querySelector('.stage h1').textContent.includes('secado lento')) {
+      await wait(700);
+      await T.capture(`${tag}-43-secado-lento`);
+      clickText('Ahora no');
+    }
     await until(() => document.querySelector('.stage h1')?.textContent.includes('bandeja'));
     await wait(700);
     await T.capture(`${tag}-05-papel`);
@@ -161,6 +169,10 @@ export async function selftest(app, samplePath) {
     await T.capture(`${tag}-06-imprimiendo`);
     clickText('Ya salieron todas');
     await until(() => document.querySelector('.stage h1')?.textContent.includes('Toma las'));
+    if (fakeProfile?.inkjet) {
+      await wait(400);
+      await T.capture(`${tag}-44-secando`);
+    }
     await wait(2600);
     document.querySelector('.guide').goTo(0);
     await wait(1200);
@@ -177,6 +189,28 @@ export async function selftest(app, samplePath) {
     await until(() => /reversos|caras de adelante/.test(document.querySelector('.stage h1')?.textContent || ''));
     await wait(1200);
     await T.capture(`${tag}-07e-segunda-pasada`);
+    // Se atascó una hoja en la segunda pasada: se reimprimen solo las que fallaron
+    await until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Se atascó una hoja')));
+    clickText('Se atascó una hoja');
+    await until(() => document.querySelector('#good-sheets'));
+    document.querySelector('#good-sheets').value = '3';
+    await wait(600);
+    await T.capture(`${tag}-45-atasco-contar`);
+    clickText('Reimprimir las que faltan');
+    await until(() => document.querySelector('.stage h1')?.textContent.includes('reimprimir las que fallaron'));
+    await wait(700);
+    await T.capture(`${tag}-46-atasco-reimprimir`);
+    // (los lotes reimpresos siguen el flujo normal; aquí se vuelve al final)
+    app.go('home');
+    await wait(600);
+    app.go('run', { job: { file: app.S.selected, pdfPath: app.S.prepared.pdfPath, copies: 1, range: '' } });
+    await until(() => document.querySelector('.stage h1')?.textContent.includes('bandeja'));
+    clickText('Imprimir caras de');
+    await until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Ya salieron todas')));
+    clickText('Ya salieron todas');
+    await until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Ya las puse') && !b.disabled));
+    clickText('Ya las puse');
+    await until(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Ya salieron todas')));
     clickText('Ya salieron todas');
     await until(() => document.querySelector('.stage h1')?.textContent.includes('Listo'));
     await wait(1200);

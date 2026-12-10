@@ -74,13 +74,15 @@ export function mountPrinter(root, app) {
     capInput.addEventListener('change', async () => {
       const v = Math.min(500, Math.max(5, parseInt(capInput.value, 10) || 100));
       capInput.value = String(v);
-      S.profile = await api.updatePrinter(S.printer, { capacity: v });
+      S.profile = await api.updatePrinter(S.printer, { capacity: v, capacitySet: true });
       toast(`Guardado: lotes de hasta ${v} hojas.`);
     });
     const tray = h('div.card',
       h('h3', h('span.ib', icon('layers')), isTop(prof) ? 'Alimentador' : 'Bandeja'),
-      h('div', h('label.label', 'Hojas que caben de una vez'), capInput,
-        h('p.hint', 'Si un trabajo necesita más hojas, la app lo divide en lotes y te avisa cuándo poner papel nuevo. La Brother DCP-T710W admite unas 150 hojas; 100 deja margen.')));
+      h('div', h('label.label', 'Hojas por lote'), capInput,
+        h('p.hint', prof.inkjet
+          ? 'Si un trabajo necesita más hojas, la app lo divide en lotes y te avisa cuándo poner papel nuevo. En impresoras de tinta conviene pasar pocas hojas por vez (10 a 15): las hojas recién impresas se pegan y se curvan, y con menos hojas la impresora casi no toma 2 juntas ni se atasca. Si algo falla, se repite solo ese lote.'
+          : 'Si un trabajo necesita más hojas, la app lo divide en lotes y te avisa cuándo poner papel nuevo. No pongas más de lo que admite tu bandeja.')));
 
     const paperSel = h('select.field', { onchange: async () => { S.profile = await api.updatePrinter(S.printer, { paper: paperSel.value }); toast('Tamaño de papel guardado.'); } },
       PAPERS.map(([v, l]) => h('option', { value: v, selected: prof.paper === v }, l)));

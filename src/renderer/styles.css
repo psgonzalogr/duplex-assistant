@@ -728,3 +728,9 @@ dialog.feedback .hint { margin: 14px 0 0; font-size: 13px; color: var(--apagado)
 .calib-share-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 dialog.calib .calib-kv { margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; background: var(--pozo); border: 1px solid var(--linea); }
 dialog.calib .note { margin-bottom: 14px; }
+
+/* Cuidados de tinta: espera de secado, avisos juntos y conteo de hojas buenas tras un atasco */
+.notes { display: grid; gap: 12px; }
+.btn.primary.drying { opacity: .72; cursor: progress; font-variant-numeric: tabular-nums; }
+.good-count { display: grid; gap: 8px; max-width: 520px; margin: 4px 0 18px; }
+.good-count .field { max-width: 140px; font-size: 22px; font-weight: 700; }

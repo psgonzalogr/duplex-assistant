@@ -14,7 +14,9 @@ const DEFAULT_PRINTER = {
   stackReversed: null, // el sistema/driver imprime el trabajo de la última página a la primera (lo mide la calibración)
   invertFix: false,   // la calibración vio que esta impresora hace lo contrario de lo esperado
   riskAccepted: false, // el usuario saltó la calibración aceptando el riesgo
-  capacity: 100,      // hojas por pasada (bandeja)
+  capacity: 100,      // hojas por pasada (bandeja); en impresoras de tinta se proponen menos (ver printer())
+  capacitySet: false, // la persona eligió la cantidad de hojas por lote
+  slowDryAsked: false, // ya se ofreció activar el secado lento del driver
   secPerSheet: 9,     // se aprende con cada impresión
   paper: 'auto',
   color: 'auto',
@@ -40,14 +42,19 @@ function set(key, value) { load()[key] = value; save(); }
 
 function printer(name) {
   const p = load().printers[name] || {};
-  return { ...DEFAULT_PRINTER, ...p, cups: { ...(p.cups || {}) } };
+  const out = { ...DEFAULT_PRINTER, ...p, cups: { ...(p.cups || {}) }, inkjet: isInkjet(name) };
+  // Tinta: lotes chicos mientras la persona no elija otra cantidad (100 era el valor de siempre)
+  if (out.inkjet && !out.capacitySet && out.capacity === DEFAULT_PRINTER.capacity) out.capacity = INKJET_BATCH;
+  return out;
 }
 function updatePrinter(name, patch) {
-  load().printers[name] = { ...printer(name), ...patch };
+  const { inkjet, ...rest } = { ...printer(name), ...patch }; // inkjet se deduce del nombre: no se guarda
+  load().printers[name] = rest;
   save();
   return printer(name);
 }
 
 const { keepsOrder, effectiveInvert } = require('./compose');
+const { isInkjet, INKJET_BATCH } = require('./printerkind');
 
 module.exports = { get, set, printer, updatePrinter, keepsOrder, effectiveInvert, DEFAULT_PRINTER };

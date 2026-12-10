@@ -133,3 +133,32 @@ test('sin saber cómo se apilan las hojas se mantiene el orden de siempre', asyn
   assert.equal(job.backsFirst, false);
   assert.deepEqual(job.batches[0].passes, ['fronts', 'backs']);
 });
+
+test('buildJob con hojas sueltas: reimprime solo las que fallaron, por los dos lados', async () => {
+  const pdf = await samplePdf(6);
+  const all = await c.buildJob(pdf, { copies: 2, capacity: 100, invert: true, outDir: path.join(path.dirname(pdf), 'r1'), outputFace: 'up-out', stackReversed: true });
+  const b = all.batches[0];
+  assert.equal(all.ordered, true);
+  assert.equal(b.list.length, 6);
+  assert.deepEqual(b.list[0], { copy: 1, front: 0, back: 1 });
+  // Se atascó la hoja de las págs. 1-2 de la 2ª copia (la última en salir): 5 salieron bien
+  const redo = b.list.slice(0, b.sheets - 5);
+  const job = await c.buildJob(pdf, { sheets: redo, capacity: 100, invert: true, outDir: path.join(path.dirname(pdf), 'r2'), outputFace: 'up-out', stackReversed: true });
+  assert.equal(job.totalSheets, 1);
+  assert.equal(job.batches[0].passes.length, 2);
+  const f = await PDFDocument.load(await fs.readFile(job.batches[0].fronts));
+  assert.equal(f.getPageCount(), 1);
+});
+
+test('buildJob rechaza hojas que no existen', async () => {
+  const pdf = await samplePdf(2);
+  const outDir = path.join(path.dirname(pdf), 'r3');
+  await assert.rejects(c.buildJob(pdf, { sheets: [{ copy: 1, front: 5, back: null }], capacity: 100, outDir }), /no existe/);
+  await assert.rejects(c.buildJob(pdf, { sheets: [], capacity: 100, outDir }), /No hay hojas/);
+});
+
+test('isInkjet reconoce impresoras de tinta por el modelo', () => {
+  const { isInkjet } = require('../src/main/printerkind');
+  for (const n of ['Brother DCP-T710W Printer', 'Brother_DCP-T710W', 'Brother MFC-J4335DW', 'EPSON L3250 Series', 'Canon G3110 series', 'HP DeskJet 2700', 'HP Smart Tank 580', 'Canon PIXMA MG2510']) assert.ok(isInkjet(n), n);
+  for (const n of ['Brother HL-L2350DW series', 'HP LaserJet Pro M404', 'Microsoft Print to PDF', 'Samsung M2020', '']) assert.ok(!isInkjet(n), n);
+});

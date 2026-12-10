@@ -33,7 +33,7 @@ await fs.rm(out, { recursive: true, force: true });
 const env = { ...process.env, DA_SELFTEST: sample, DA_SELFTEST_OUT: out };
 delete env.ELECTRON_RUN_AS_NODE;
 const child = spawn(electron, ['.'], { stdio: 'inherit', env });
-const timer = setTimeout(() => { console.error('selftest: tiempo agotado'); child.kill(); process.exit(1); }, 240000);
+const timer = setTimeout(() => { console.error('selftest: tiempo agotado'); child.kill(); process.exit(1); }, 420000);
 child.on('close', async (code) => {
   clearTimeout(timer);
   const files = await fs.readdir(out).catch(() => []);
